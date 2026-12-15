@@ -193,7 +193,7 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (!mainFrameError) {
+                if (examActive && !mainFrameError && validHttps(url) && (externalMode || url.startsWith(EXAM_URL))) {
                     pageLoadedOnce = true;
                     prefs.edit().putString(KEY_LAST_URL, url).apply();
                     hideConnectionPanel();
@@ -229,7 +229,7 @@ public class MainActivity extends AppCompatActivity {
                     updateExamStatus();
                     if (examActive && connectionPanel.getVisibility() == View.VISIBLE) {
                         handler.postDelayed(() -> {
-                            if (hasValidatedInternet()) retryWeb();
+                            if (examActive && hasValidatedInternet()) retryWeb();
                         }, 900);
                     }
                 });
