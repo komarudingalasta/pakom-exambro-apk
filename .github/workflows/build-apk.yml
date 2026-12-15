@@ -80,6 +80,8 @@ jobs:
         run: |
           javac -d /tmp/nav app/src/main/java/id/pakkom/exambro/ExamNavigation.java tests/ExamNavigationTest.java
           java -ea -cp /tmp/nav id.pakkom.exambro.ExamNavigationTest
+          javac -d /tmp/nav app/src/main/java/id/pakkom/exambro/SessionPin.java tests/SessionPinTest.java
+          java -ea -cp /tmp/nav id.pakkom.exambro.SessionPinTest
 
       - name: Build debug APK
         shell: bash
