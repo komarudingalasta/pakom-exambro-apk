@@ -38,7 +38,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String EXAM_URL = ExamNavigation.HOME;
     private CodeDialog codeDialog;
     private static final String KEY_START = "start_url";
-    private static final String TEACHER_PIN = "2468"; // Ganti sebelum penggunaan massal.
+    private static final String KEY_PIN = "session_pin";
+    private final java.util.concurrent.ExecutorService pinWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final String PREFS = "pakkom_exambro_state";
     private static final String KEY_EXAM_ACTIVE = "exam_active";
     private static final String KEY_LAST_URL = "last_url";
@@ -125,11 +127,11 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (!hasValidatedInternet()) { Toast.makeText(this, "Internet belum siap.", Toast.LENGTH_LONG).show(); return; }
                 externalMode = true;
-                showStartConfirmation(() -> {
+                showStartConfirmation(record -> {
                     codeDialog = new CodeDialog(this, code, url -> {
                         if (isFinishing() || isDestroyed() || examActive) return;
                         selectedUrl = url;
-                        startExam();
+                        startExam(record);
                     });
                     codeDialog.show();
                 });
@@ -288,7 +290,7 @@ public class MainActivity extends AppCompatActivity {
         handler.postDelayed(recovery, 900);
     }
 
-    private void showStartConfirmation(Runnable action) {
+    private void showStartConfirmation(java.util.function.Consumer<String> action) {
         String battery = getBatteryPercent() + "%";
         new AlertDialog.Builder(this)
                 .setTitle("Siap Memulai Ujian?")
@@ -300,23 +302,31 @@ public class MainActivity extends AppCompatActivity {
                         "Jika terjadi gangguan, guru dapat menggunakan AKSES GURU."
                 )
                 .setNegativeButton("Kembali", null)
-                .setPositiveButton("Mulai Ujian", (d, w) -> action.run())
+                .setPositiveButton("Lanjut ke pengawas", (d, w) -> pinDialog(true, action))
                 .show();
     }
 
-    private void startExam() {
+    private void startExam(String record) {
         if (!hasValidatedInternet()) {
             Toast.makeText(this, "Internet belum siap.", Toast.LENGTH_LONG).show();
             return;
         }
-        examActive = true;
+        if (examActive || !SessionPin.usable(record)) return;
         pageLoadedOnce = false;
-        prefs.edit()
+        boolean saved = prefs.edit()
+                .putString(KEY_PIN, record)
+                .remove("pin_failures").remove("pin_retry_after")
                 .putBoolean(KEY_EXAM_ACTIVE, true)
                 .putString(KEY_START, selectedUrl)
                 .putString(KEY_LAST_URL, selectedUrl)
                 .putBoolean(KEY_EXTERNAL, externalMode)
-                .apply();
+                .commit();
+        if (!saved) {
+            teacherReturnHome();
+            Toast.makeText(this, "Sesi gagal disimpan. Periksa ruang penyimpanan.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        examActive = true;
 
         showExam();
         enterImmersiveMode();
@@ -328,9 +338,11 @@ public class MainActivity extends AppCompatActivity {
         String lastUrl = prefs.getString(KEY_LAST_URL, EXAM_URL);
         selectedUrl = prefs.getString(KEY_START, lastUrl);
         // Discard legacy, unvalidated RC1 portal sessions before locking.
-        if (!ExamNavigation.allowed(selectedUrl, lastUrl, externalMode)
+        if (!SessionPin.usable(prefs.getString(KEY_PIN, null))
+                || !ExamNavigation.allowed(selectedUrl, lastUrl, externalMode)
                 || selectedUrl.startsWith(EXAM_URL + "apk-entry.html#")) {
             teacherReturnHome();
+            Toast.makeText(this, "Sesi lama tidak dapat dikunci. Mulai kembali bersama pengawas.", Toast.LENGTH_LONG).show();
             return;
         }
         showExam();
@@ -372,6 +384,7 @@ public class MainActivity extends AppCompatActivity {
     private void completeExamAndUnlock() {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
+                .remove(KEY_PIN).remove("pin_failures").remove("pin_retry_after")
                 .remove(KEY_START)
                 .remove(KEY_LAST_URL)
                 .remove(KEY_EXTERNAL)
@@ -391,6 +404,7 @@ public class MainActivity extends AppCompatActivity {
     private void teacherExitToDevice() {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
+                .remove(KEY_PIN).remove("pin_failures").remove("pin_retry_after")
                 .remove(KEY_START)
                 .remove(KEY_LAST_URL)
                 .remove(KEY_EXTERNAL)
@@ -412,6 +426,7 @@ public class MainActivity extends AppCompatActivity {
     private void teacherReturnHome() {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
+                .remove(KEY_PIN).remove("pin_failures").remove("pin_retry_after")
                 .remove(KEY_START)
                 .remove(KEY_LAST_URL)
                 .remove(KEY_EXTERNAL)
@@ -569,6 +584,7 @@ public class MainActivity extends AppCompatActivity {
                 .putString("last_emergency_exit_reason", reason)
                 .putLong("last_emergency_exit_time", System.currentTimeMillis())
                 .putBoolean(KEY_EXAM_ACTIVE, false)
+                .remove(KEY_PIN).remove("pin_failures").remove("pin_retry_after")
                 .remove(KEY_START)
                 .remove(KEY_LAST_URL)
                 .remove(KEY_EXTERNAL)
@@ -617,6 +633,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showTeacherMenu() {
+        if (!examActive) {
+            Toast.makeText(this, "Pengawas membuat PIN setelah siswa memilih ujian.", Toast.LENGTH_LONG).show();
+            return;
+        }
         requestTeacherPin(() -> {
             final String[] items = examActive && externalMode
                     ? new String[] {"Muat ulang halaman ujian", "Kembali ke beranda Exambro", "Keluar dari Exambro", "Akhiri sesi eksternal"}
@@ -661,41 +681,89 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void requestTeacherPin(Runnable onSuccess) {
-        final EditText pin = new EditText(this);
-        pin.setHint("PIN guru");
-        pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        int pad = (int) (18 * getResources().getDisplayMetrics().density);
-        pin.setPadding(pad, pad, pad, pad);
+        if (examActive) pinDialog(false, ignored -> onSuccess.run());
+    }
 
+    private EditText pinField(String label) {
+        EditText field = new EditText(this);
+        field.setHint(label);
+        field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        field.setSaveEnabled(false);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12)});
+        return field;
+    }
+
+    private void pinDialog(boolean setup, java.util.function.Consumer<String> success) {
+        String stored = prefs.getString(KEY_PIN, null);
+        EditText pin = pinField("PIN pengawas");
+        EditText repeat = pinField("Ulangi PIN");
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int)(18 * getResources().getDisplayMetrics().density);
+        panel.setPadding(pad, 0, pad, 0);
+        panel.addView(pin);
+        if (setup) panel.addView(repeat);
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Akses Guru")
-                .setMessage("Masukkan PIN guru.")
-                .setView(pin)
+                .setTitle(setup ? "Serahkan perangkat ke pengawas" : "Akses pengawas")
+                .setMessage(setup ? "Pengawas wajib membuat PIN acak 8–12 angka untuk sesi ini. Simpan dengan aman. PIN tidak dapat direset saat ujian."
+                        : "Masukkan PIN pengawas sesi ini.")
+                .setView(panel)
                 .setNegativeButton("Batal", null)
                 .setPositiveButton("Lanjut", null)
                 .create();
-
-        dialog.setOnShowListener(x ->
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                    long now = System.currentTimeMillis();
-                    long until = prefs.getLong("pin_retry_after", 0);
-                    if (until > now && until - now <= 60000) {
-                        pin.setError("Tunggu " + ((until - now + 999) / 1000) + " detik.");
-                        return;
-                    }
-                    if (TEACHER_PIN.equals(pin.getText().toString())) {
-                        prefs.edit().remove("pin_retry_after").remove("pin_failures").apply();
-                        dialog.dismiss();
-                        onSuccess.run();
-                    } else {
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+        Button submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        submit.setOnClickListener(v -> {
+            long remaining = prefs.getLong("pin_retry_after", 0) - System.currentTimeMillis();
+            if (!setup && remaining > 0 && remaining <= 60000) {
+                pin.setError("Tunggu " + ((remaining + 999) / 1000) + " detik.");
+                return;
+            }
+            String input = pin.getText().toString();
+            if (!SessionPin.valid(input)) {
+                pin.setError("Gunakan 8–12 angka.");
+                return;
+            }
+            if (setup && !input.equals(repeat.getText().toString())) {
+                repeat.setError("PIN tidak sama.");
+                return;
+            }
+            pin.setText("");
+            repeat.setText("");
+            submit.setEnabled(false);
+            submit.setText("Memproses…");
+            pinWorker.execute(() -> {
+                String result;
+                try {
+                    result = setup ? SessionPin.create(input)
+                            : (SessionPin.matches(input, stored) ? stored : null);
+                } catch (java.security.GeneralSecurityException error) {
+                    result = "";
+                }
+                String record = result;
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing() || setup == examActive) return;
+                    if (!setup && !java.util.Objects.equals(stored, prefs.getString(KEY_PIN, null))) return;
+                    if (record == null) {
                         int failures = prefs.getInt("pin_failures", 0) + 1;
                         prefs.edit().putInt("pin_failures", failures)
-                                .putLong("pin_retry_after", now + (failures >= 5 ? 60000 : 1000)).apply();
-                        pin.setError("PIN salah");
+                                .putLong("pin_retry_after", System.currentTimeMillis() + SessionPin.cooldown(failures)).apply();
                     }
-                })
-        );
-        dialog.show();
+                    if (!dialog.isShowing()) return;
+                    if (record == null || record.isEmpty()) {
+                        submit.setEnabled(true);
+                        submit.setText("Lanjut");
+                        pin.setError(record == null ? "PIN salah" : "Perangkat gagal memproses PIN");
+                        return;
+                    }
+                    prefs.edit().remove("pin_retry_after").remove("pin_failures").apply();
+                    dialog.dismiss();
+                    success.accept(record);
+                });
+            });
+        });
     }
 
     private void confirmTeacherAction(String title, String message, Runnable action) {
@@ -885,6 +953,7 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception ignored) { }
         }
 
+        pinWorker.shutdownNow();
         handler.removeCallbacksAndMessages(null);
 
         if (webView != null) {
