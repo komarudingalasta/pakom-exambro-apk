@@ -49,6 +49,9 @@ public class MainActivity extends AppCompatActivity {
     private android.widget.RadioGroup examMode;
     private EditText examInput;
     private TextView modeHint;
+    private String selectedUrl = EXAM_URL;
+    private boolean externalMode = false;
+    private static final String KEY_EXTERNAL = "external_mode";
 
     private SharedPreferences prefs;
     private ConnectivityManager connectivityManager;
@@ -77,6 +80,7 @@ public class MainActivity extends AppCompatActivity {
         refreshReadiness();
 
         examActive = prefs.getBoolean(KEY_EXAM_ACTIVE, false);
+        externalMode = prefs.getBoolean(KEY_EXTERNAL, false);
         if (examActive) {
             restoreExamSession();
         } else {
@@ -106,17 +110,23 @@ public class MainActivity extends AppCompatActivity {
             examInput.setVisibility(id == R.id.modeWeb ? View.GONE : View.VISIBLE);
             examInput.setInputType(id == R.id.modeLink ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
             examInput.setHint(id == R.id.modeLink ? "https://..." : "Kode ujian");
-            modeHint.setText(id == R.id.modeWeb ? "Masuk ke portal resmi PakKom Exambro." : id == R.id.modeLink ? "Mode Link sedang disiapkan." : "Mode Kode menunggu integrasi admin.");
+            modeHint.setText(id == R.id.modeWeb ? "Masuk ke portal resmi PakKom Exambro." : id == R.id.modeLink ? "Masukkan alamat HTTPS dari guru." : "Mode Kode menunggu integrasi admin.");
             startButton.setText(id == R.id.modeWeb ? "Buka PakKom Exambro" : "Masuk ujian");
         });
         startButton.setOnClickListener(v -> {
-            if (examMode.getCheckedRadioButtonId() != R.id.modeWeb) {
+            if (examMode.getCheckedRadioButtonId() == R.id.modeCode) {
                 Toast.makeText(this, "Mode ini belum tersedia pada build pengembangan.", Toast.LENGTH_LONG).show();
                 return;
             }
             refreshReadiness();
             if (!hasValidatedInternet()) {
                 Toast.makeText(this, "Internet belum siap.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            externalMode = examMode.getCheckedRadioButtonId() == R.id.modeLink;
+            selectedUrl = externalMode ? examInput.getText().toString().trim() : EXAM_URL;
+            if (!validHttps(selectedUrl)) {
+                examInput.setError("Masukkan URL HTTPS yang valid");
                 return;
             }
             showStartConfirmation();
@@ -159,10 +169,13 @@ public class MainActivity extends AppCompatActivity {
         s.setDisplayZoomControls(false);
         s.setUserAgentString(s.getUserAgentString() + " PakKomExambro/5.2.3");
         webView.setBackgroundColor(Color.WHITE);
-        webView.addJavascriptInterface(new ExamBridge(), "PakKomExambro");
+        // Native bridge is never installed for external exams.
         webView.setWebChromeClient(new WebChromeClient());
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !validHttps(request.getUrl().toString());
+            }
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 mainFrameError = false;
@@ -255,27 +268,43 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
+    private boolean validHttps(String url) {
+        try {
+            java.net.URI u = new java.net.URI(url);
+            return "https".equalsIgnoreCase(u.getScheme()) && u.getHost() != null && u.getUserInfo() == null;
+        } catch (Exception e) { return false; }
+    }
+
+    private void configureBridge() {
+        webView.removeJavascriptInterface("PakKomExambro");
+        // Legacy bridge retained only for the existing PakKom mode.
+        if (!externalMode) webView.addJavascriptInterface(new ExamBridge(), "PakKomExambro");
+    }
+
     private void startExam() {
+        configureBridge();
         examActive = true;
         pageLoadedOnce = false;
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, true)
-                .putString(KEY_LAST_URL, EXAM_URL)
+                .putString(KEY_LAST_URL, selectedUrl)
+                .putBoolean(KEY_EXTERNAL, externalMode)
                 .apply();
 
         showExam();
         enterImmersiveMode();
         tryStartLockTask();
-        webView.loadUrl(EXAM_URL);
+        webView.loadUrl(selectedUrl);
     }
 
     private void restoreExamSession() {
+        configureBridge();
         showExam();
         enterImmersiveMode();
         tryStartLockTask();
 
         String lastUrl = prefs.getString(KEY_LAST_URL, EXAM_URL);
-        if (lastUrl == null || !lastUrl.startsWith("https://")) {
+        if (!validHttps(lastUrl)) {
             lastUrl = EXAM_URL;
         }
 
@@ -818,7 +847,9 @@ public class MainActivity extends AppCompatActivity {
          */
         @JavascriptInterface
         public void finishExam() {
-            runOnUiThread(() -> completeExamAndUnlock());
+            runOnUiThread(() -> {
+                if (!externalMode && examActive && webView.getUrl() != null && webView.getUrl().startsWith(EXAM_URL)) completeExamAndUnlock();
+            });
         }
 
         @JavascriptInterface
