@@ -10,8 +10,8 @@ android {
         applicationId = "id.pakkom.exambro"
         minSdk = 26
         targetSdk = 36
-        versionCode = 540
-        versionName = "5.4.0-rc1"
+        versionCode = 550
+        versionName = "5.5.0-rc1"
     }
 
     buildFeatures {
