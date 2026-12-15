@@ -17,34 +17,12 @@
             android:orientation="vertical"
             android:padding="20dp">
 
-            <Space android:layout_width="1dp" android:layout_height="16dp" />
-
-            <ImageView
-                android:id="@+id/logo"
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                android:layout_gravity="center_horizontal"
-                android:src="@drawable/ic_launcher"
-                android:contentDescription="PakKom Exambro" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:gravity="center"
-                android:text="PakKom Exambro"
-                android:textColor="@color/navy"
-                android:textSize="26sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="Aman • Fokus • Integritas"
-                android:textColor="@color/muted"
-                android:textSize="14sp" />
-
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/navy" android:orientation="horizontal" android:gravity="center_vertical" android:padding="16dp">
+<ImageView android:id="@+id/logo" android:layout_width="52dp" android:layout_height="52dp" android:src="@drawable/ic_launcher" android:contentDescription="PakKom Exambro"/>
+<LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="12dp">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="PakKom Exambro" android:textColor="@color/white" android:textSize="22sp" android:textStyle="bold"/>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Universal Exam Browser" android:textColor="#B8C8DE" android:textSize="12sp"/>
+</LinearLayout></LinearLayout>
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -55,7 +33,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Kesiapan Perangkat"
+                    android:text="Status perangkat"
                     android:textColor="@color/text"
                     android:textSize="19sp"
                     android:textStyle="bold" />
@@ -73,7 +51,7 @@
                     android:id="@+id/networkStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="6dp"
                     android:text="• Memeriksa internet…"
                     android:textColor="@color/muted"
                     android:textSize="15sp" />
@@ -91,7 +69,7 @@
                     android:id="@+id/securityStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="4dp"
                     android:text="✓ Anti-screenshot aktif"
                     android:textColor="@color/green"
                     android:textSize="15sp" />
@@ -100,7 +78,7 @@
                     android:id="@+id/kioskStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="4dp"
                     android:text="✓ Mode ujian siap"
                     android:textColor="@color/green"
                     android:textSize="15sp" />
