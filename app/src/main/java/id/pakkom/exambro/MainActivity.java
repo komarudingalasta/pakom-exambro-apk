@@ -109,13 +109,19 @@ public class MainActivity extends AppCompatActivity {
             examInput.setText("");
             examInput.setVisibility(id == R.id.modeWeb ? View.GONE : View.VISIBLE);
             examInput.setInputType(id == R.id.modeLink ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-            examInput.setHint(id == R.id.modeLink ? "https://..." : "Kode ujian");
+            examInput.setHint(id == R.id.modeLink ? "https://..." : "Contoh: MTK926");
+            examInput.setFilters(id == R.id.modeCode ? new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(), new android.text.InputFilter.LengthFilter(6)} : new android.text.InputFilter[]{});
             modeHint.setText(id == R.id.modeWeb ? "Masuk ke portal resmi PakKom Exambro." : id == R.id.modeLink ? "Masukkan alamat HTTPS dari guru." : "Mode Kode menunggu integrasi admin.");
             startButton.setText(id == R.id.modeWeb ? "Buka PakKom Exambro" : "Masuk ujian");
         });
         startButton.setOnClickListener(v -> {
             if (examMode.getCheckedRadioButtonId() == R.id.modeCode) {
-                Toast.makeText(this, "Mode ini belum tersedia pada build pengembangan.", Toast.LENGTH_LONG).show();
+                String code = examInput.getText().toString().trim();
+                if (!code.matches("[A-Z0-9]{6}")) {
+                    examInput.setError("Masukkan 6 huruf atau angka");
+                    return;
+                }
+                new AlertDialog.Builder(this).setTitle("Kode akses").setMessage("Format kode benar. Layanan validasi admin belum terhubung. Ujian belum dimulai.").setPositiveButton("OK", null).show();
                 return;
             }
             refreshReadiness();
@@ -163,6 +169,9 @@ public class MainActivity extends AppCompatActivity {
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setSupportMultipleWindows(false);
+        s.setSafeBrowsingEnabled(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
@@ -174,7 +183,7 @@ public class MainActivity extends AppCompatActivity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !validHttps(request.getUrl().toString());
+                return !validHttps(request.getUrl().toString()) || (!externalMode && request.isForMainFrame() && !request.getUrl().toString().startsWith(EXAM_URL));
             }
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
