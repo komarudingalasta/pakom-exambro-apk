@@ -588,7 +588,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void showTeacherMenu() {
         requestTeacherPin(() -> {
-            final String[] items = examActive
+            final String[] items = examActive && externalMode
+                    ? new String[] {"Muat ulang halaman ujian", "Kembali ke beranda Exambro", "Keluar dari Exambro", "Akhiri sesi eksternal"}
+                    : examActive
                     ? new String[] {
                         "Muat ulang halaman ujian",
                         "Kembali ke beranda Exambro",
@@ -605,7 +607,9 @@ public class MainActivity extends AppCompatActivity {
                             finishAndRemoveTask();
                             return;
                         }
-                        if (which == 0) {
+                        if (which == 3 && externalMode) {
+                            confirmTeacherAction("Akhiri sesi eksternal?", "Pastikan jawaban telah dikirim pada website ujian. Exambro tidak dapat memverifikasi pengiriman jawaban eksternal.", this::teacherReturnHome);
+                        } else if (which == 0) {
                             retryWeb();
                         } else if (which == 1) {
                             confirmTeacherAction(
