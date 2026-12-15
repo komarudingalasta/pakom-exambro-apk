@@ -135,9 +135,9 @@
             <Space android:layout_width="1dp" android:layout_height="24dp" />
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pilih mode ujian" android:textSize="19sp" android:textStyle="bold" android:textColor="@color/text" />
-            <RadioGroup android:id="@+id/examMode" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:checkedButton="@+id/modeWeb">
-                <RadioButton android:id="@+id/modeLink" android:layout_width="match_parent" android:layout_height="48dp" android:text="Mode Link" />
-                <RadioButton android:id="@+id/modeCode" android:layout_width="match_parent" android:layout_height="48dp" android:text="Mode Kode" />
+            <RadioGroup android:id="@+id/examMode" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_bg" android:layout_marginTop="10dp" android:layout_marginBottom="12dp" android:checkedButton="@+id/modeWeb">
+                <RadioButton android:id="@+id/modeLink" android:layout_width="match_parent" android:layout_height="48dp" android:text="Mode Link — Website ujian" />
+                <RadioButton android:id="@+id/modeCode" android:layout_width="match_parent" android:layout_height="48dp" android:text="Mode Kode — Kode dari guru" />
                 <RadioButton android:id="@+id/modeWeb" android:layout_width="match_parent" android:layout_height="48dp" android:text="Web PakKom Exambro" />
             </RadioGroup>
             <EditText android:id="@+id/examInput" android:layout_width="match_parent" android:layout_height="56dp" android:hint="Link atau kode ujian" android:singleLine="true" android:visibility="gone" android:importantForAutofill="no" />
@@ -146,7 +146,7 @@
                 android:id="@+id/startButton"
                 android:layout_width="match_parent"
                 android:layout_height="58dp"
-                android:text="Buka Exambro"
+                android:text="Buka PakKom Exambro"
                 android:textAllCaps="false"
                 android:textSize="16sp"
                 android:textStyle="bold" />
