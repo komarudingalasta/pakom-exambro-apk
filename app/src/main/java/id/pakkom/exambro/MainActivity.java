@@ -111,7 +111,7 @@ public class MainActivity extends AppCompatActivity {
             examInput.setInputType(id == R.id.modeLink ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
             examInput.setHint(id == R.id.modeLink ? "https://..." : "Contoh: MTK926");
             examInput.setFilters(id == R.id.modeCode ? new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(), new android.text.InputFilter.LengthFilter(6)} : new android.text.InputFilter[]{});
-            modeHint.setText(id == R.id.modeWeb ? "Masuk ke portal resmi PakKom Exambro." : id == R.id.modeLink ? "Masukkan alamat HTTPS dari guru." : "Mode Kode menunggu integrasi admin.");
+            modeHint.setText(id == R.id.modeWeb ? "Masuk ke portal resmi PakKom Exambro." : id == R.id.modeLink ? "Masukkan alamat HTTPS dari guru." : "Masukkan kode akses dari guru.");
             startButton.setText(id == R.id.modeWeb ? "Buka PakKom Exambro" : "Masuk ujian");
         });
         startButton.setOnClickListener(v -> {
@@ -121,7 +121,10 @@ public class MainActivity extends AppCompatActivity {
                     examInput.setError("Masukkan 6 huruf atau angka");
                     return;
                 }
-                new AlertDialog.Builder(this).setTitle("Kode akses").setMessage("Format kode benar. Layanan validasi admin belum terhubung. Ujian belum dimulai.").setPositiveButton("OK", null).show();
+                if (!hasValidatedInternet()) { Toast.makeText(this, "Internet belum siap.", Toast.LENGTH_LONG).show(); return; }
+                externalMode = true;
+                selectedUrl = EXAM_URL + "apk-entry.html#" + code;
+                showStartConfirmation();
                 return;
             }
             refreshReadiness();
