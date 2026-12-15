@@ -15,14 +15,14 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:padding="24dp">
+            android:padding="20dp">
 
-            <Space android:layout_width="1dp" android:layout_height="24dp" />
+            <Space android:layout_width="1dp" android:layout_height="16dp" />
 
             <ImageView
                 android:id="@+id/logo"
-                android:layout_width="82dp"
-                android:layout_height="82dp"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
                 android:layout_gravity="center_horizontal"
                 android:src="@drawable/ic_launcher"
                 android:contentDescription="PakKom Exambro" />
@@ -34,21 +34,21 @@
                 android:gravity="center"
                 android:text="PakKom Exambro"
                 android:textColor="@color/navy"
-                android:textSize="28sp"
+                android:textSize="26sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="Secure Examination Browser"
+                android:text="Aman • Fokus • Integritas"
                 android:textColor="@color/muted"
                 android:textSize="14sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="26dp"
+                android:layout_marginTop="20dp"
                 android:background="@drawable/card_bg"
                 android:orientation="vertical">
 
@@ -138,7 +138,7 @@
                 android:id="@+id/startButton"
                 android:layout_width="match_parent"
                 android:layout_height="58dp"
-                android:text="MULAI EXAMBRO"
+                android:text="Buka Exambro"
                 android:textAllCaps="false"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -149,7 +149,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="6dp"
-                android:text="AKSES GURU"
+                android:text="Akses guru"
                 android:textAllCaps="false" />
 
             <TextView
@@ -157,7 +157,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:text="PakKom Exambro • V5.2.3"
+                android:text="PakKom Exambro • Professional UI"
                 android:textColor="@color/muted"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -213,11 +213,11 @@
             <TextView
                 android:id="@+id/studentHelp"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="48dp"
                 android:gravity="center"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
-                android:text="BANTUAN"
+                android:text="Bantuan"
                 android:textColor="@color/white"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -225,11 +225,11 @@
             <TextView
                 android:id="@+id/teacherAccess"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="48dp"
                 android:gravity="center"
                 android:paddingStart="6dp"
                 android:paddingEnd="4dp"
-                android:text="GURU"
+                android:text="Guru"
                 android:textColor="#BFD3FF"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -284,7 +284,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="54dp"
                     android:layout_marginTop="24dp"
-                    android:text="COBA LAGI"
+                    android:text="Coba lagi"
                     android:textAllCaps="false" />
             </LinearLayout>
         </FrameLayout>
@@ -310,7 +310,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:text="UJIAN TELAH SELESAI"
+            android:text="Ujian telah selesai"
             android:textColor="@color/navy"
             android:textSize="24sp"
             android:textStyle="bold" />
@@ -328,7 +328,7 @@
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginTop="28dp"
-            android:text="KELUAR DARI EXAMBRO"
+            android:text="Keluar dari Exambro"
             android:textAllCaps="false" />
     </LinearLayout>
 </FrameLayout>
