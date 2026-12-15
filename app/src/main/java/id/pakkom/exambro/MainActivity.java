@@ -176,7 +176,7 @@ public class MainActivity extends AppCompatActivity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
-        s.setUserAgentString(s.getUserAgentString() + " PakKomExambro/5.2.3");
+        s.setUserAgentString(s.getUserAgentString() + " PakKomExambro/" + BuildConfig.VERSION_NAME);
         webView.setBackgroundColor(Color.WHITE);
         // Native bridge is never installed for external exams.
         webView.setWebChromeClient(new WebChromeClient());
@@ -207,7 +207,7 @@ public class MainActivity extends AppCompatActivity {
                     WebResourceRequest request,
                     WebResourceError error
             ) {
-                if (request.isForMainFrame()) {
+                if (examActive && request.isForMainFrame()) {
                     mainFrameError = true;
                     showConnectionPanel(
                             hasValidatedInternet()
@@ -228,9 +228,7 @@ public class MainActivity extends AppCompatActivity {
                     refreshReadiness();
                     updateExamStatus();
                     if (examActive && connectionPanel.getVisibility() == View.VISIBLE) {
-                        handler.postDelayed(() -> {
-                            if (examActive && hasValidatedInternet()) retryWeb();
-                        }, 900);
+                        scheduleRecovery();
                     }
                 });
             }
@@ -239,7 +237,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     refreshReadiness();
                     updateExamStatus();
-                    if (examActive) {
+                    if (examActive && !hasValidatedInternet()) {
                         showConnectionPanel(
                                 "Koneksi Terputus",
                                 "Sesi ujian tetap dipertahankan. Exambro akan mencoba menyambung kembali."
@@ -252,6 +250,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     refreshReadiness();
                     updateExamStatus();
+                    if (examActive && hasValidatedInternet() && connectionPanel.getVisibility() == View.VISIBLE) scheduleRecovery();
                 });
             }
         };
@@ -259,6 +258,15 @@ public class MainActivity extends AppCompatActivity {
         try {
             connectivityManager.registerDefaultNetworkCallback(networkCallback);
         } catch (Exception ignored) { }
+    }
+
+    private final Runnable recovery = () -> {
+        if (examActive && hasValidatedInternet() && connectionPanel.getVisibility() == View.VISIBLE) retryWeb();
+    };
+
+    private void scheduleRecovery() {
+        handler.removeCallbacks(recovery);
+        handler.postDelayed(recovery, 900);
     }
 
     private void showStartConfirmation() {
@@ -291,6 +299,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startExam() {
+        if (!hasValidatedInternet()) {
+            Toast.makeText(this, "Internet belum siap.", Toast.LENGTH_LONG).show();
+            return;
+        }
         configureBridge();
         examActive = true;
         pageLoadedOnce = false;
@@ -313,7 +325,7 @@ public class MainActivity extends AppCompatActivity {
         tryStartLockTask();
 
         String lastUrl = prefs.getString(KEY_LAST_URL, EXAM_URL);
-        if (!validHttps(lastUrl)) {
+        if (!validHttps(lastUrl) || (!externalMode && !lastUrl.startsWith(EXAM_URL))) {
             lastUrl = EXAM_URL;
         }
 
@@ -353,6 +365,7 @@ public class MainActivity extends AppCompatActivity {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
                 .remove(KEY_LAST_URL)
+                .remove(KEY_EXTERNAL)
                 .apply();
         examActive = false;
 
@@ -369,6 +382,7 @@ public class MainActivity extends AppCompatActivity {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
                 .remove(KEY_LAST_URL)
+                .remove(KEY_EXTERNAL)
                 .apply();
         examActive = false;
 
@@ -388,6 +402,7 @@ public class MainActivity extends AppCompatActivity {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
                 .remove(KEY_LAST_URL)
+                .remove(KEY_EXTERNAL)
                 .apply();
         examActive = false;
 
@@ -412,7 +427,7 @@ public class MainActivity extends AppCompatActivity {
         status.setText(
                 "Internet: " + (hasValidatedInternet() ? "Terhubung" : "Tidak terhubung") +
                 "\nMode ujian: " + (examActive ? "Aktif" : "Tidak aktif") +
-                "\nPakKom Exambro V5.2.3"
+                "\nPakKom Exambro V" + BuildConfig.VERSION_NAME
         );
         status.setTextSize(14);
         status.setTextColor(getColor(R.color.muted));
@@ -446,13 +461,13 @@ public class MainActivity extends AppCompatActivity {
                             ? "Terhubung dan tervalidasi ✓"
                             : "Belum terhubung/tervalidasi !") +
                     "\nMode ujian: " + (examActive ? "Aktif" : "Tidak aktif") +
-                    "\nPakKom Exambro V5.2.3"
+                    "\nPakKom Exambro V" + BuildConfig.VERSION_NAME
             );
         });
 
         info.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Info PakKom Exambro")
-                .setMessage("Versi 5.2.3\nAnti-screenshot: Aktif\nMode ujian: " +
+                .setMessage( "Versi " + BuildConfig.VERSION_NAME + "\nAnti-screenshot: Aktif\nMode ujian: " +
                         (examActive ? "Aktif" : "Tidak aktif") +
                         "\n\nWeb utama: PakKom Exambro")
                 .setPositiveButton("OK", null)
@@ -542,6 +557,7 @@ public class MainActivity extends AppCompatActivity {
                 .putLong("last_emergency_exit_time", System.currentTimeMillis())
                 .putBoolean(KEY_EXAM_ACTIVE, false)
                 .remove(KEY_LAST_URL)
+                .remove(KEY_EXTERNAL)
                 .apply();
 
         examActive = false;
@@ -804,6 +820,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void retryWeb() {
+        if (!examActive) return;
+        handler.removeCallbacks(recovery);
         if (!hasValidatedInternet()) {
             showConnectionPanel(
                     "Belum Ada Internet",
@@ -867,7 +885,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String getAppVersion() {
-            return "5.2.3";
+            return BuildConfig.VERSION_NAME;
         }
     }
 }
