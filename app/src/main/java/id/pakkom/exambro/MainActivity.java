@@ -16,7 +16,7 @@ import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
 import android.view.WindowManager;
-import android.webkit.JavascriptInterface;
+import static id.pakkom.exambro.ExamNavigation.validHttps;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -35,7 +35,9 @@ import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final String EXAM_URL = "https://komarudingalasta.github.io/pakkom-exambro/";
+    private static final String EXAM_URL = ExamNavigation.HOME;
+    private CodeDialog codeDialog;
+    private static final String KEY_START = "start_url";
     private static final String TEACHER_PIN = "2468"; // Ganti sebelum penggunaan massal.
     private static final String PREFS = "pakkom_exambro_state";
     private static final String KEY_EXAM_ACTIVE = "exam_active";
@@ -123,8 +125,14 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (!hasValidatedInternet()) { Toast.makeText(this, "Internet belum siap.", Toast.LENGTH_LONG).show(); return; }
                 externalMode = true;
-                selectedUrl = EXAM_URL + "apk-entry.html#" + code;
-                showStartConfirmation();
+                showStartConfirmation(() -> {
+                    codeDialog = new CodeDialog(this, code, url -> {
+                        if (isFinishing() || isDestroyed() || examActive) return;
+                        selectedUrl = url;
+                        startExam();
+                    });
+                    codeDialog.show();
+                });
                 return;
             }
             refreshReadiness();
@@ -138,7 +146,7 @@ public class MainActivity extends AppCompatActivity {
                 examInput.setError("Masukkan URL HTTPS yang valid");
                 return;
             }
-            showStartConfirmation();
+            showStartConfirmation(this::startExam);
         });
 
         findViewById(R.id.closeButton).setOnClickListener(v -> finishAndRemoveTask());
@@ -186,17 +194,25 @@ public class MainActivity extends AppCompatActivity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !validHttps(request.getUrl().toString()) || (!externalMode && request.isForMainFrame() && !request.getUrl().toString().startsWith(EXAM_URL));
+                String url = request.getUrl().toString();
+                return request.isForMainFrame() ? !ExamNavigation.allowed(selectedUrl, url, externalMode)
+                        : !validHttps(url);
             }
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                if (examActive && !"about:blank".equals(url) && !ExamNavigation.allowed(selectedUrl, url, externalMode)) {
+                    view.stopLoading();
+                    mainFrameError = true;
+                    showConnectionPanel("Navigasi dibatasi", "Kembali ke halaman ujian dengan Coba Lagi.");
+                    return;
+                }
                 mainFrameError = false;
                 updateExamStatus();
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (examActive && !mainFrameError && validHttps(url) && (externalMode || url.startsWith(EXAM_URL))) {
+                if (examActive && !mainFrameError && ExamNavigation.allowed(selectedUrl, url, externalMode)) {
                     pageLoadedOnce = true;
                     prefs.edit().putString(KEY_LAST_URL, url).apply();
                     hideConnectionPanel();
@@ -240,7 +256,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     refreshReadiness();
                     updateExamStatus();
-                    if (examActive && !hasValidatedInternet()) {
+                    if (examActive && !pageLoadedOnce && !hasValidatedInternet()) {
                         showConnectionPanel(
                                 "Koneksi Terputus",
                                 "Sesi ujian tetap dipertahankan. Exambro akan mencoba menyambung kembali."
@@ -272,33 +288,20 @@ public class MainActivity extends AppCompatActivity {
         handler.postDelayed(recovery, 900);
     }
 
-    private void showStartConfirmation() {
+    private void showStartConfirmation(Runnable action) {
         String battery = getBatteryPercent() + "%";
         new AlertDialog.Builder(this)
                 .setTitle("Siap Memulai Ujian?")
                 .setMessage(
-                        "Setelah dimulai, navigasi perangkat akan dibatasi sampai ujian selesai.\n\n" +
+                        "Pembatasan navigasi mengikuti dukungan Android. Mode kode menunggu validasi sebelum penguncian.\n\n" +
                         "✓ Internet siap\n" +
                         "✓ Anti-screenshot aktif\n" +
                         "✓ Baterai " + battery + "\n\n" +
                         "Jika terjadi gangguan, guru dapat menggunakan AKSES GURU."
                 )
                 .setNegativeButton("Kembali", null)
-                .setPositiveButton("Mulai Ujian", (d, w) -> startExam())
+                .setPositiveButton("Mulai Ujian", (d, w) -> action.run())
                 .show();
-    }
-
-    private boolean validHttps(String url) {
-        try {
-            java.net.URI u = new java.net.URI(url);
-            return "https".equalsIgnoreCase(u.getScheme()) && u.getHost() != null && u.getUserInfo() == null;
-        } catch (Exception e) { return false; }
-    }
-
-    private void configureBridge() {
-        webView.removeJavascriptInterface("PakKomExambro");
-        // Legacy bridge retained only for the existing PakKom mode.
-        if (!externalMode) webView.addJavascriptInterface(new ExamBridge(), "PakKomExambro");
     }
 
     private void startExam() {
@@ -306,11 +309,11 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, "Internet belum siap.", Toast.LENGTH_LONG).show();
             return;
         }
-        configureBridge();
         examActive = true;
         pageLoadedOnce = false;
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, true)
+                .putString(KEY_START, selectedUrl)
                 .putString(KEY_LAST_URL, selectedUrl)
                 .putBoolean(KEY_EXTERNAL, externalMode)
                 .apply();
@@ -322,15 +325,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void restoreExamSession() {
-        configureBridge();
+        String lastUrl = prefs.getString(KEY_LAST_URL, EXAM_URL);
+        selectedUrl = prefs.getString(KEY_START, lastUrl);
+        // Discard legacy, unvalidated RC1 portal sessions before locking.
+        if (!ExamNavigation.allowed(selectedUrl, lastUrl, externalMode)
+                || selectedUrl.startsWith(EXAM_URL + "apk-entry.html#")) {
+            teacherReturnHome();
+            return;
+        }
         showExam();
         enterImmersiveMode();
         tryStartLockTask();
-
-        String lastUrl = prefs.getString(KEY_LAST_URL, EXAM_URL);
-        if (!validHttps(lastUrl) || (!externalMode && !lastUrl.startsWith(EXAM_URL))) {
-            lastUrl = EXAM_URL;
-        }
 
         if (hasValidatedInternet()) {
             webView.loadUrl(lastUrl);
@@ -367,12 +372,14 @@ public class MainActivity extends AppCompatActivity {
     private void completeExamAndUnlock() {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
+                .remove(KEY_START)
                 .remove(KEY_LAST_URL)
                 .remove(KEY_EXTERNAL)
                 .apply();
         examActive = false;
 
         webView.stopLoading();
+        hideConnectionPanel();
         stopLockTaskSafely();
         exitImmersiveMode();
 
@@ -384,6 +391,7 @@ public class MainActivity extends AppCompatActivity {
     private void teacherExitToDevice() {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
+                .remove(KEY_START)
                 .remove(KEY_LAST_URL)
                 .remove(KEY_EXTERNAL)
                 .apply();
@@ -404,12 +412,14 @@ public class MainActivity extends AppCompatActivity {
     private void teacherReturnHome() {
         prefs.edit()
                 .putBoolean(KEY_EXAM_ACTIVE, false)
+                .remove(KEY_START)
                 .remove(KEY_LAST_URL)
                 .remove(KEY_EXTERNAL)
                 .apply();
         examActive = false;
 
         webView.stopLoading();
+        hideConnectionPanel();
         stopLockTaskSafely();
         exitImmersiveMode();
         webView.loadUrl("about:blank");
@@ -528,7 +538,7 @@ public class MainActivity extends AppCompatActivity {
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("⚠ Keluar Darurat")
-                .setMessage("Gunakan hanya jika ujian tidak dapat dilanjutkan. Refresh halaman terlebih dahulu bila memungkinkan.")
+                .setMessage("Memerlukan PIN guru. Gunakan hanya jika ujian tidak dapat dilanjutkan. Refresh halaman terlebih dahulu bila memungkinkan.")
                 .setView(panel)
                 .setNegativeButton("Batal", null)
                 .create();
@@ -551,7 +561,7 @@ public class MainActivity extends AppCompatActivity {
                 .setMessage("Ujian belum dinyatakan selesai.\n\nAlasan: " + reason +
                         "\n\nKeluar hanya jika Anda benar-benar tidak dapat melanjutkan ujian.")
                 .setNegativeButton("Kembali", null)
-                .setPositiveButton("Keluar Darurat", (d, w) -> studentEmergencyExit(reason)).show();
+                .setPositiveButton("Keluar Darurat", (d, w) -> requestTeacherPin(() -> studentEmergencyExit(reason))).show();
     }
 
     private void studentEmergencyExit(String reason) {
@@ -559,6 +569,7 @@ public class MainActivity extends AppCompatActivity {
                 .putString("last_emergency_exit_reason", reason)
                 .putLong("last_emergency_exit_time", System.currentTimeMillis())
                 .putBoolean(KEY_EXAM_ACTIVE, false)
+                .remove(KEY_START)
                 .remove(KEY_LAST_URL)
                 .remove(KEY_EXTERNAL)
                 .apply();
@@ -613,7 +624,8 @@ public class MainActivity extends AppCompatActivity {
                     ? new String[] {
                         "Muat ulang halaman ujian",
                         "Kembali ke beranda Exambro",
-                        "Keluar dari Exambro"
+                        "Keluar dari Exambro",
+                        "Akhiri sesi ujian"
                     }
                     : new String[] {
                         "Tutup aplikasi"
@@ -626,8 +638,8 @@ public class MainActivity extends AppCompatActivity {
                             finishAndRemoveTask();
                             return;
                         }
-                        if (which == 3 && externalMode) {
-                            confirmTeacherAction("Akhiri sesi eksternal?", "Pastikan jawaban telah dikirim pada website ujian. Exambro tidak dapat memverifikasi pengiriman jawaban eksternal.", this::teacherReturnHome);
+                        if (which == 3) {
+                            confirmTeacherAction("Akhiri sesi ujian?", "Pastikan jawaban telah dikirim pada website ujian. Exambro tidak dapat memverifikasi pengiriman jawaban eksternal.", this::completeExamAndUnlock);
                         } else if (which == 0) {
                             retryWeb();
                         } else if (which == 1) {
@@ -665,10 +677,20 @@ public class MainActivity extends AppCompatActivity {
 
         dialog.setOnShowListener(x ->
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    long now = System.currentTimeMillis();
+                    long until = prefs.getLong("pin_retry_after", 0);
+                    if (until > now && until - now <= 60000) {
+                        pin.setError("Tunggu " + ((until - now + 999) / 1000) + " detik.");
+                        return;
+                    }
                     if (TEACHER_PIN.equals(pin.getText().toString())) {
+                        prefs.edit().remove("pin_retry_after").remove("pin_failures").apply();
                         dialog.dismiss();
                         onSuccess.run();
                     } else {
+                        int failures = prefs.getInt("pin_failures", 0) + 1;
+                        prefs.edit().putInt("pin_failures", failures)
+                                .putLong("pin_retry_after", now + (failures >= 5 ? 60000 : 1000)).apply();
                         pin.setError("PIN salah");
                     }
                 })
@@ -834,11 +856,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         connectionPanel.setVisibility(View.GONE);
-        if (pageLoadedOnce && webView.getUrl() != null && !webView.getUrl().equals("about:blank")) {
+        if (pageLoadedOnce && !mainFrameError && ExamNavigation.allowed(selectedUrl, webView.getUrl(), externalMode)) {
             webView.reload();
         } else {
             String lastUrl = prefs.getString(KEY_LAST_URL, EXAM_URL);
-            webView.loadUrl(lastUrl == null ? EXAM_URL : lastUrl);
+            if (ExamNavigation.allowed(selectedUrl, lastUrl, externalMode)) webView.loadUrl(lastUrl);
         }
     }
 
@@ -866,29 +888,11 @@ public class MainActivity extends AppCompatActivity {
         handler.removeCallbacksAndMessages(null);
 
         if (webView != null) {
-            webView.removeJavascriptInterface("PakKomExambro");
+            if (codeDialog != null) codeDialog.close();
             webView.destroy();
         }
 
         super.onDestroy();
     }
 
-    public class ExamBridge {
-        /**
-         * Web utama dapat memanggil:
-         * PakKomExambro.finishExam()
-         * HANYA setelah jawaban/status selesai berhasil disimpan.
-         */
-        @JavascriptInterface
-        public void finishExam() {
-            runOnUiThread(() -> {
-                if (!externalMode && examActive && webView.getUrl() != null && webView.getUrl().startsWith(EXAM_URL)) completeExamAndUnlock();
-            });
-        }
-
-        @JavascriptInterface
-        public String getAppVersion() {
-            return BuildConfig.VERSION_NAME;
-        }
-    }
 }
