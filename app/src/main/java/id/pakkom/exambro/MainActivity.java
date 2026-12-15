@@ -46,6 +46,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView networkStatus, batteryStatus, readinessSummary, examStatus;
     private WebView webView;
     private Button startButton;
+    private android.widget.RadioGroup examMode;
+    private EditText examInput;
+    private TextView modeHint;
 
     private SharedPreferences prefs;
     private ConnectivityManager connectivityManager;
@@ -92,10 +95,25 @@ public class MainActivity extends AppCompatActivity {
         examStatus = findViewById(R.id.examStatus);
         webView = findViewById(R.id.webView);
         startButton = findViewById(R.id.startButton);
+        examMode = findViewById(R.id.examMode);
+        examInput = findViewById(R.id.examInput);
+        modeHint = findViewById(R.id.modeHint);
     }
 
     private void setupActions() {
+        examMode.setOnCheckedChangeListener((group, id) -> {
+            examInput.setText("");
+            examInput.setVisibility(id == R.id.modeWeb ? View.GONE : View.VISIBLE);
+            examInput.setInputType(id == R.id.modeLink ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+            examInput.setHint(id == R.id.modeLink ? "https://..." : "Kode ujian");
+            modeHint.setText(id == R.id.modeWeb ? "Masuk ke portal resmi PakKom Exambro." : id == R.id.modeLink ? "Mode Link sedang disiapkan." : "Mode Kode menunggu integrasi admin.");
+            startButton.setText(id == R.id.modeWeb ? "Buka PakKom Exambro" : "Masuk ujian");
+        });
         startButton.setOnClickListener(v -> {
+            if (examMode.getCheckedRadioButtonId() != R.id.modeWeb) {
+                Toast.makeText(this, "Mode ini belum tersedia pada build pengembangan.", Toast.LENGTH_LONG).show();
+                return;
+            }
             refreshReadiness();
             if (!hasValidatedInternet()) {
                 Toast.makeText(this, "Internet belum siap.", Toast.LENGTH_LONG).show();
